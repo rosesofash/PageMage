@@ -22,7 +22,13 @@ const bookSchema = new mongoose.Schema(
     year: { type: Number, min: 0, max: 3000 },
     pages: { type: Number, min: 1 },
     coverId: Number, // Open Library cover id → https://covers.openlibrary.org/b/id/<id>-M.jpg
-    coverUrl: { type: String, trim: true, maxlength: 1000 }, // image link typed into the manual form
+    // image link typed into the manual form; must be a web address
+    coverUrl: {
+      type: String,
+      trim: true,
+      maxlength: 1000,
+      validate: { validator: (v) => !v || /^https?:\/\//i.test(v), message: "The cover link should start with https://" },
+    },
     subjects: {
       type: [{ type: String, trim: true, maxlength: 100 }],
       validate: { validator: (list) => list.length <= 10, message: "At most 10 subjects" },

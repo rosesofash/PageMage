@@ -33,6 +33,29 @@ export async function searchBySubject(subject, sort = "readinglog", limit = CONF
   return data.docs ?? [];
 }
 
+/**
+ * Search by title and/or author for the library page's "add a book" box.
+ * Returns books in the same shape the rest of the app uses ({ key, title, authors, coverId, ... }).
+ */
+export async function searchBooks(text, limit = 20) {
+  const params = new URLSearchParams({
+    q: text,
+    limit: String(limit),
+    fields: "key,title,author_name,first_publish_year,cover_i,subject,number_of_pages_median,editions,editions.title,editions.language,editions.cover_i",
+    lang: "en",
+  });
+  const data = await getJSON(`${BASE}/search.json?${params}`);
+  return (data.docs ?? []).map((doc) => ({
+    key: doc.key,
+    title: englishTitle(doc),
+    authors: doc.author_name ?? [],
+    year: doc.first_publish_year ?? null,
+    pages: doc.number_of_pages_median ?? null,
+    coverId: englishCover(doc) ?? null,
+    subjects: (doc.subject ?? []).slice(0, 10),
+  }));
+}
+
 /** Full work record, used for the description in the book popup. */
 export async function getWork(workKey) {
   return getJSON(`${BASE}${workKey}.json`);

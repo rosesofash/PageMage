@@ -16,7 +16,7 @@ const state = {
   game: null,
   books: [],
   openBook: null,
-  saved: [],
+  entries: [], // everything in my library (all shelves), from MongoDB via store.js
   requestId: 0,
 };
 
@@ -144,17 +144,19 @@ async function openBook(book) {
   $("#book-modal-title").textContent = book.title;
   $("#book-modal-author").textContent = book.authors.length ? `by ${book.authors.slice(0, 3).join(", ")}` : "Unknown author";
 
+  // Books opened from the drawer come from our database, which doesn't store Open Library's
+  // popularity numbers, so any stat we don't have is simply left out.
   const stats = [
-    ["Rating", book.ratingAverage ? `${book.ratingAverage.toFixed(2)} (${fmt.format(book.ratingCount)})` : "No ratings yet"],
-    ["Readers", fmt.format(book.readingLogCount)],
-    ["Want to read", fmt.format(book.wantToReadCount)],
+    ["Rating", book.ratingAverage ? `${book.ratingAverage.toFixed(2)} (${fmt.format(book.ratingCount)})` : book.readingLogCount == null ? null : "No ratings yet"],
+    ["Readers", book.readingLogCount == null ? null : fmt.format(book.readingLogCount)],
+    ["Want to read", book.wantToReadCount == null ? null : fmt.format(book.wantToReadCount)],
     ["First published", book.year ?? "—"],
     ["Pages", book.pages ?? "—"],
-  ];
+  ].filter(([, v]) => v !== null);
   $("#book-modal-stats").innerHTML = stats
     .map(([k, v]) => `<div><dt>${k}</dt><dd>${k === "Rating" && book.ratingAverage ? `<span class="rating-value"><img src="img/star.png" alt="" aria-hidden="true" />${esc(v)}</span>` : esc(v)}</dd></div>`)
     .join("");
-  $("#book-modal-tags").innerHTML = book.tags
+  $("#book-modal-tags").innerHTML = (book.tags ?? [])
     .map((t) => `<span class="chip${book.matchedTags?.includes(t) ? " is-match" : ""}">${esc(t)}</span>`)
     .join("");
   $("#book-modal-links").innerHTML = storeLinks(book)
@@ -178,73 +180,111 @@ async function openBook(book) {
   }
 }
 
-function isSaved(book) {
-  return state.saved.some((b) => b.key === book?.key);
+/** My library entry for this Open Library book, if I've saved it (on any shelf). */
+function entryFor(book) {
+  return book?.key ? state.entries.find((e) => e.book.olKey === book.key) : undefined;
 }
+const wantEntries = () => state.entries.filter((e) => e.shelf === "want");
 
 function updateSaveButton() {
-  const saved = isSaved(state.openBook);
+  const entry = entryFor(state.openBook);
   const btn = $("#save-book-btn");
-  btn.querySelector("img").src = saved ? "img/heartFill.png" : "img/heartLine.png";
-  btn.querySelector("span").textContent = saved ? "Saved" : "Save to my list";
-  btn.classList.toggle("is-saved", saved);
+  btn.querySelector("img").src = entry ? "img/heartFill.png" : "img/heartLine.png";
+  btn.querySelector("span").textContent = !entry ? "Save to Want to read" : entry.shelf === "want" ? "Saved" : `On your ${store.shelfLabel(entry.shelf)} shelf`;
+  btn.classList.toggle("is-saved", Boolean(entry));
 }
 
 $("#save-book-btn").addEventListener("click", () => toggleSave(state.openBook));
 
-async function toggleSave(book) {
-  if (isSaved(book)) {
-    state.saved = await store.removeBook(book.key);
-    toast(`Removed “${book.title}”`);
-  } else {
-    state.saved = await store.saveBook(book, state.game);
-    toast(`Saved “${book.title}”`);
-  }
+async function refreshLibrary() {
+  state.entries = await store.getLibrary();
   updateSaveButton();
   renderSavedList();
 }
 
-/* ---------- Saved list ---------- */
+// Heart: not saved → POST it to Want to read. Saved → DELETE the entry (tap again to undo).
+async function toggleSave(book) {
+  const btn = $("#save-book-btn");
+  btn.disabled = true;
+  try {
+    const entry = entryFor(book);
+    if (entry) {
+      await store.removeEntry(entry._id);
+      toast(`Removed “${book.title}”`);
+    } else {
+      await store.addOpenLibraryBook(book, "want", state.game);
+      toast(`Saved “${book.title}” to Want to read`);
+    }
+    await refreshLibrary();
+  } catch (err) {
+    toast(err.message);
+  } finally {
+    btn.disabled = false;
+  }
+}
+
+/* ---------- Want to read drawer ---------- */
+
+/** Turn a saved entry back into the shape the book popup expects. */
+function entryToPopupBook(entry) {
+  const b = entry.book;
+  return { key: b.olKey, title: b.title, authors: b.authors, year: b.year, pages: b.pages, coverId: b.coverId, tags: b.subjects ?? [], matchedTags: [] };
+}
+const gameTitle = (id) => GAMES.find((g) => g.id === id)?.title;
 
 function renderSavedList() {
-  $("#saved-count").textContent = state.saved.length;
+  const want = wantEntries();
+  $("#saved-count").textContent = want.length;
   const list = $("#saved-list");
-  if (!state.saved.length) {
-    list.innerHTML = `<p class="muted">Nothing saved yet. Open a book and tap “Save to my list”.</p>`;
+  const footer = `<p class="drawer-footer"><a class="btn btn-pixel" href="library.html">Open my library <img class="link-arrow" src="img/arrow.png" alt="" aria-hidden="true" /></a></p>`;
+  if (!want.length) {
+    list.innerHTML = `<p class="muted">Nothing here yet. Open a book and tap “Save to Want to read”.</p>${footer}`;
     return;
   }
-  list.innerHTML = state.saved
-    .map(
-      (b, i) => `
+  list.innerHTML =
+    want
+      .map((e) => {
+        const cover = store.bookCover(e.book, "S");
+        const from = gameTitle(e.savedFromGame);
+        return `
       <div class="saved-item">
-        <button class="saved-item__main" type="button" data-open="${i}">
+        <button class="saved-item__main" type="button" data-open="${e._id}">
           <span class="saved-item__cover-wrap">
-            <img src="${coverUrl(b.coverId, "S")}" alt="" />
+            ${cover ? `<img src="${esc(cover)}" alt="" />` : ""}
           </span>
           <span>
-            <strong>${esc(b.title)}</strong>
-            <span class="muted">${esc(b.authors[0] ?? "")}${b.savedFrom ? ` · for ${esc(b.savedFrom)}` : ""}</span>
+            <strong>${esc(e.book.title)}</strong>
+            <span class="muted">${esc(e.book.authors[0] ?? "")}${from ? ` · for ${esc(from)}` : ""}</span>
           </span>
         </button>
-        <button class="icon-btn" type="button" data-remove="${i}" aria-label="Remove ${esc(b.title)}">
+        <button class="icon-btn" type="button" data-remove="${e._id}" aria-label="Remove ${esc(e.book.title)}">
           <img src="img/exitButton.png" alt="" aria-hidden="true" />
         </button>
-      </div>`
-    )
-    .join("");
+      </div>`;
+      })
+      .join("") + footer;
 }
 
 $("#saved-list").addEventListener("click", async (e) => {
   const target = e.target.closest("button");
   if (!target) return;
+  const entry = state.entries.find((x) => x._id === (target.dataset.open ?? target.dataset.remove));
+  if (!entry) return;
   if (target.dataset.open) {
+    if (!entry.book.olKey) {
+      location.href = "library.html"; // hand-added books are managed on the library page
+      return;
+    }
     $("#list-modal").close();
-    openBook(state.saved[Number(target.dataset.open)]);
-  } else if (target.dataset.remove) {
-    const book = state.saved[Number(target.dataset.remove)];
-    state.saved = await store.removeBook(book.key);
-    renderSavedList();
-    updateSaveButton();
+    openBook(entryToPopupBook(entry));
+  } else {
+    try {
+      await store.removeEntry(entry._id);
+      toast(`Removed “${entry.book.title}”`);
+      await refreshLibrary();
+    } catch (err) {
+      toast(err.message);
+    }
   }
 });
 
@@ -273,8 +313,11 @@ function toast(message) {
 
 /* ---------- Start ---------- */
 
-state.saved = await store.getSavedBooks();
 renderSavedList();
+refreshLibrary().catch((err) => {
+  console.error(err);
+  toast("Couldn't reach your library. Is the server running?");
+});
 
 // Deep links: index.html#signalis opens that game directly.
 const linked = GAMES.findIndex((g) => g.id === location.hash.slice(1));

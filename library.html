@@ -1,0 +1,149 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>My Library · PageMage</title>
+    <meta name="description" content="Your PageMage reading library: want to read, reading, and read." />
+    <link rel="stylesheet" href="css/styles.css" />
+    <script type="module" src="js/library.js"></script>
+  </head>
+
+  <body>
+    <header class="site-header">
+      <a class="logo" href="./">Page<span>Mage</span></a>
+      <nav class="site-nav">
+        <a class="btn btn-pixel" href="./">Game wheel</a>
+      </nav>
+    </header>
+
+    <main>
+      <section class="hero">
+        <h1>My <span class="accent-text">Library</span></h1>
+        <p>Every book you want to read, are reading, or have finished.</p>
+      </section>
+
+      <!-- Shelves -->
+      <section class="library-section" aria-labelledby="shelves-title">
+        <h2 id="shelves-title" class="section-title">My shelves</h2>
+        <div class="shelf-tabs" role="tablist" aria-label="Shelves" id="shelf-tabs"></div>
+        <p class="muted shelf-status" id="shelf-status"></p>
+        <div class="book-grid" id="shelf-grid" role="tabpanel" aria-labelledby="shelves-title"></div>
+      </section>
+
+      <!-- Add a book -->
+      <section class="library-section" aria-labelledby="add-title">
+        <h2 id="add-title" class="section-title">Add a book</h2>
+        <form class="search-bar" id="search-form" role="search">
+          <label class="visually-hidden" for="search-input">Search Open Library by title or author</label>
+          <input class="field-input" id="search-input" type="search" placeholder="Search by title or author" autocomplete="off" required />
+          <button class="btn btn-pixel" type="submit">Search</button>
+        </form>
+        <p class="muted" id="search-status"></p>
+        <div class="book-grid" id="search-results"></div>
+        <p class="manual-cta">
+          <span class="muted">Can't find it?</span>
+          <button class="btn btn-pixel" id="open-manual" type="button">Add it by hand</button>
+        </p>
+      </section>
+    </main>
+
+    <footer class="site-footer">
+      Book data from <a href="https://openlibrary.org" target="_blank" rel="noopener">Open Library</a> ·
+      Game art from <a href="https://en.wikipedia.org" target="_blank" rel="noopener">Wikipedia</a>
+    </footer>
+
+    <!-- One book in my library: shelf, rating, notes -->
+    <dialog class="modal book-modal" id="entry-modal" aria-labelledby="entry-title">
+      <button class="modal-close" type="button" data-close aria-label="Close">
+        <img src="img/exitButton.png" alt="" aria-hidden="true" />
+      </button>
+      <div class="book-modal__body">
+        <div class="book-modal__cover-wrap" id="entry-cover"></div>
+        <form class="book-modal__info form-grid" id="entry-form">
+          <div>
+            <h2 id="entry-title"></h2>
+            <p class="book-modal__author" id="entry-author"></p>
+            <div class="chips" id="entry-tags"></div>
+          </div>
+
+          <label class="field">
+            <span class="field-label">Shelf</span>
+            <select class="field-input" id="entry-shelf"></select>
+          </label>
+
+          <fieldset class="field">
+            <legend class="field-label">Your rating</legend>
+            <div class="rating-row">
+              <div class="stars star-input" id="star-input"></div>
+              <span class="muted" id="rating-text"></span>
+              <button class="btn btn-ghost btn-small" id="clear-rating" type="button">Clear</button>
+            </div>
+          </fieldset>
+
+          <label class="field">
+            <span class="field-label">Notes</span>
+            <textarea class="field-input" id="entry-notes" rows="5" maxlength="2000" placeholder="What did you think? Favourite quotes?"></textarea>
+            <span class="char-count muted" id="notes-count">0 / 2000</span>
+          </label>
+
+          <div class="form-actions">
+            <button class="btn btn-pixel" type="submit">Save changes</button>
+            <button class="btn btn-ghost" id="edit-manual" type="button" hidden>Edit book details</button>
+            <button class="btn btn-ghost btn-danger" id="remove-entry" type="button">Remove from library</button>
+          </div>
+        </form>
+      </div>
+    </dialog>
+
+    <!-- Add / edit a book by hand -->
+    <dialog class="modal book-modal manual-modal" id="manual-modal" aria-labelledby="manual-title">
+      <button class="modal-close" type="button" data-close aria-label="Close">
+        <img src="img/exitButton.png" alt="" aria-hidden="true" />
+      </button>
+      <form class="modal-inner form-grid" id="manual-form" novalidate>
+        <div>
+          <h2 id="manual-title">Add a book by hand</h2>
+          <p class="muted" id="manual-intro">For books Open Library doesn't have. Only you can edit the ones you add.</p>
+        </div>
+        <label class="field">
+          <span class="field-label">Title *</span>
+          <input class="field-input" name="title" maxlength="300" required />
+        </label>
+        <label class="field">
+          <span class="field-label">Author(s) * <span class="muted">separate with commas</span></span>
+          <input class="field-input" name="authors" maxlength="400" required />
+        </label>
+        <div class="field-row">
+          <label class="field">
+            <span class="field-label">Year</span>
+            <input class="field-input" name="year" type="number" min="0" max="3000" inputmode="numeric" />
+          </label>
+          <label class="field">
+            <span class="field-label">Pages</span>
+            <input class="field-input" name="pages" type="number" min="1" inputmode="numeric" />
+          </label>
+        </div>
+        <label class="field">
+          <span class="field-label">Cover image link</span>
+          <input class="field-input" name="coverUrl" type="url" placeholder="https://…" maxlength="1000" />
+        </label>
+        <label class="field">
+          <span class="field-label">Subjects <span class="muted">separate with commas, up to 10</span></span>
+          <input class="field-input" name="subjects" placeholder="fantasy, found family" />
+        </label>
+        <label class="field" id="manual-shelf-field">
+          <span class="field-label">Put it on</span>
+          <select class="field-input" name="shelf"></select>
+        </label>
+        <p class="form-error" id="manual-error" role="alert"></p>
+        <div class="form-actions">
+          <button class="btn btn-pixel" type="submit" id="manual-submit">Add to my library</button>
+          <button class="btn btn-ghost btn-danger" id="delete-manual" type="button" hidden>Delete this book</button>
+        </div>
+      </form>
+    </dialog>
+
+    <div class="toast" id="toast" role="status" aria-live="polite"></div>
+  </body>
+</html>
